@@ -6,6 +6,13 @@
 
 ![画布结果](docs/screenshots/canvas-result.png)
 
+## 下载
+
+- [GitHub Releases · v0.3.0](https://github.com/Like6666666666/comfy-skill-platform/releases/tag/v0.3.0)
+- [Windows x64 便携版（含画布）](https://github.com/Like6666666666/comfy-skill-platform/releases/download/v0.3.0/ComfySkill-Platform-0.3.0-win-x64-portable.zip)
+  - SHA-256：`65fad8db753ba67dc6a1c87cb581b856c12b66ee1a9f3dd963df3bc420aec7f0`
+  - 解压后运行 `ComfySkill Platform.exe`，默认管理员账号 `admin / admin12345`（首次登录后请修改）
+
 ## 核心功能
 
 - **一句话生成画布**：输入提示词 → Enter 发送 → 自动构造 ComfyUI 文生图工作流 → 轮询结果 → 在画布上显示结果节点。
