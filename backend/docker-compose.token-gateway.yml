@@ -1,0 +1,61 @@
+# Optional New API / One API token gateway for local development.
+#
+# Start:
+#   docker compose -f docker-compose.token-gateway.yml --profile gateway up -d
+#
+# The gateway is bound to localhost only. In production, place it behind a
+# reverse proxy with TLS and authentication; do not expose port 3000 publicly.
+# Channel configuration and upstream provider keys are managed in New API UI.
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    profiles: ["gateway"]
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${NEW_API_DB_USER:-newapi}
+      POSTGRES_PASSWORD: ${NEW_API_DB_PASSWORD:?set NEW_API_DB_PASSWORD in .env}
+      POSTGRES_DB: ${NEW_API_DB_NAME:-new-api}
+    volumes:
+      - token_gateway_pgdata:/var/lib/postgresql/data
+    ports:
+      - "127.0.0.1:5433:5432"
+
+  redis:
+    image: redis:7-alpine
+    profiles: ["gateway"]
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - token_gateway_redisdata:/data
+    ports:
+      - "127.0.0.1:6380:6379"
+
+  new-api:
+    image: calciumion/new-api:latest
+    profiles: ["gateway"]
+    container_name: new-api
+    restart: unless-stopped
+    command: ["--log-dir", "/app/logs"]
+    depends_on:
+      - postgres
+      - redis
+    ports:
+      - "127.0.0.1:3000:3000"
+    environment:
+      TZ: Asia/Shanghai
+      SQL_DSN: postgresql://${NEW_API_DB_USER:-newapi}:${NEW_API_DB_PASSWORD}@postgres:5432/${NEW_API_DB_NAME:-new-api}
+      REDIS_CONN_STRING: redis://redis:6379
+      SESSION_SECRET: ${NEW_API_SESSION_SECRET:?set NEW_API_SESSION_SECRET in .env}
+      CRYPTO_SECRET: ${NEW_API_CRYPTO_SECRET:?set NEW_API_CRYPTO_SECRET in .env}
+      GENERATE_DEFAULT_TOKEN: "true"
+      MEMORY_CACHE_ENABLED: "true"
+    volumes:
+      - token_gateway_newapi_data:/data
+      - token_gateway_newapi_logs:/app/logs
+
+volumes:
+  token_gateway_pgdata:
+  token_gateway_redisdata:
+  token_gateway_newapi_data:
+  token_gateway_newapi_logs:

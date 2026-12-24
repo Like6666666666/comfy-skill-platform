@@ -1,0 +1,53 @@
+appId: com.doubao.comfyskill.platform
+productName: ComfySkill Platform
+copyright: Local unsigned test build
+directories:
+  output: release
+files:
+  - main.cjs
+  - preload.cjs
+  - package.json
+npmRebuild: false
+extraResources:
+  - from: ../frontend/dist
+    to: frontend/dist
+  - from: ../backend/app
+    to: backend/app
+  - from: ../backend/scripts
+    to: backend/scripts
+  - from: ../backend/requirements.txt
+    to: backend/requirements.txt
+  - from: resources/python
+    to: python
+mac:
+  category: public.app-category.developer-tools
+  target:
+    - target: dmg
+      arch:
+        - x64
+        - arm64
+  identity: null
+  hardenedRuntime: false
+  gatekeeperAssess: false
+dmg:
+  title: ${productName} ${version}
+  contents:
+    - x: 130
+      y: 220
+    - x: 410
+      y: 220
+      type: link
+      path: /Applications
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+  signAndEditExecutable: false
+  forceCodeSigning: false
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true

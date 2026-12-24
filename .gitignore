@@ -1,0 +1,46 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+
+# Runtime data and local databases
+backend/data/
+*.db
+*.db-shm
+*.db-wal
+*.sqlite3
+
+# Dependencies and build outputs
+node_modules/
+dist/
+build/
+frontend/dist/
+desktop/release/
+desktop/resources/python/
+desktop/resources/runtime/
+desktop/resources/backend/
+desktop/resources/frontend/
+desktop/resources/launcher/
+*.log
+
+# Coverage and caches
+.coverage
+htmlcov/
+.vite/
+.tmp-tool-results/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

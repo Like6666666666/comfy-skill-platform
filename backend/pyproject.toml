@@ -1,0 +1,25 @@
+[project]
+name = "comfy-skill-platform-backend"
+version = "0.1.0"
+description = "ComfyUI Skill platform backend"
+requires-python = ">=3.11"
+dependencies = [
+    "httpx>=0.27,<1.0",
+    "fastapi>=0.115,<1.0",
+    "uvicorn>=0.30,<1.0",
+    "sqlalchemy>=2.0,<3.0",
+    "jsonschema>=4,<5",
+    "psycopg[binary]>=3.1,<4.0",
+    "alembic>=1.13,<2.0",
+]
+
+[tool.setuptools.packages.find]
+include = ["app*", "scripts*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"

@@ -1,0 +1,172 @@
+name: comfy-skill-platform
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-comfy}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in root .env or shell}
+      POSTGRES_DB: ${POSTGRES_DB:-comfy_skills}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "127.0.0.1:5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-comfy} -d ${POSTGRES_DB:-comfy_skills}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis_data:/data
+    ports:
+      - "127.0.0.1:6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    env_file:
+      - path: ./backend/.env
+        required: false
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-comfy}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-comfy_skills}
+      REDIS_URL: redis://redis:6379/0
+      WORKFLOW_STORAGE_DIR: /app/data/workflows
+      COMFY_API_BASE_URL: ${COMFY_API_BASE_URL:-http://comfy-api-proxy:8189}
+      TOKEN_GATEWAY_BASE_URL: ${TOKEN_GATEWAY_BASE_URL:-http://new-api:3000}
+      PLATFORM_JWT_SECRET: ${PLATFORM_JWT_SECRET:?set PLATFORM_JWT_SECRET for production}
+      SEED_ADMIN_USERNAME: ${SEED_ADMIN_USERNAME:-admin}
+      SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:?set SEED_ADMIN_PASSWORD}
+    volumes:
+      - workflow_data:/app/data/workflows
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    command:
+      - sh
+      - -c
+      - "alembic upgrade head && python -m scripts.seed && uvicorn app.main:app --host 0.0.0.0 --port 8000"
+
+  worker:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    env_file:
+      - path: ./backend/.env
+        required: false
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-comfy}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-comfy_skills}
+      REDIS_URL: redis://redis:6379/0
+      WORKFLOW_STORAGE_DIR: /app/data/workflows
+      COMFY_API_BASE_URL: ${COMFY_API_BASE_URL:-http://comfy-api-proxy:8189}
+      TOKEN_GATEWAY_BASE_URL: ${TOKEN_GATEWAY_BASE_URL:-http://new-api:3000}
+      PLATFORM_JWT_SECRET: ${PLATFORM_JWT_SECRET:?set PLATFORM_JWT_SECRET for production}
+    volumes:
+      - workflow_data:/app/data/workflows
+    depends_on:
+      api:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    command: ["python", "-m", "app.skills.worker_main"]
+
+  # Optional ComfyUI proxy. Enable with:
+  #   docker compose --profile comfy up -d comfy-api-proxy
+  # The actual image/entrypoint must match the chosen comfy-api-proxy distribution.
+  # It must never publish ComfyUI native port 8188 directly to the public internet.
+  comfy-api-proxy:
+    profiles: ["comfy"]
+    image: ${COMFY_API_PROXY_IMAGE:-comfy-api-proxy:local}
+    restart: unless-stopped
+    environment:
+      COMFY_UPSTREAM_HOST: ${COMFY_UPSTREAM_HOST:-comfyui}
+      COMFY_UPSTREAM_PORT: ${COMFY_UPSTREAM_PORT:-8188}
+      COMFY_API_TOKEN: ${COMFY_API_TOKEN:?set COMFY_API_TOKEN for proxy bearer authentication}
+    ports:
+      - "127.0.0.1:8189:8189"
+
+  # Optional New API / One API token gateway. Enable with:
+  #   docker compose --profile gateway up -d new-api
+  # Upstream provider keys are configured only in New API UI/database, never in this backend.
+  newapi-postgres:
+    profiles: ["gateway"]
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${NEW_API_DB_USER:-newapi}
+      POSTGRES_PASSWORD: ${NEW_API_DB_PASSWORD:?set NEW_API_DB_PASSWORD}
+      POSTGRES_DB: ${NEW_API_DB_NAME:-new-api}
+    volumes:
+      - newapi_pgdata:/var/lib/postgresql/data
+    ports:
+      - "127.0.0.1:5433:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${NEW_API_DB_USER:-newapi} -d ${NEW_API_DB_NAME:-new-api}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  newapi-redis:
+    profiles: ["gateway"]
+    image: redis:7-alpine
+    restart: unless-stopped
+    volumes:
+      - newapi_redisdata:/data
+    ports:
+      - "127.0.0.1:6380:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  new-api:
+    profiles: ["gateway"]
+    image: calciumion/new-api:latest
+    restart: unless-stopped
+    depends_on:
+      newapi-postgres:
+        condition: service_healthy
+      newapi-redis:
+        condition: service_healthy
+    environment:
+      TZ: Asia/Shanghai
+      SQL_DSN: postgresql://${NEW_API_DB_USER:-newapi}:${NEW_API_DB_PASSWORD:?set NEW_API_DB_PASSWORD}@newapi-postgres:5432/${NEW_API_DB_NAME:-new-api}
+      REDIS_CONN_STRING: redis://newapi-redis:6379
+      SESSION_SECRET: ${NEW_API_SESSION_SECRET:?set NEW_API_SESSION_SECRET}
+      CRYPTO_SECRET: ${NEW_API_CRYPTO_SECRET:?set NEW_API_CRYPTO_SECRET}
+      GENERATE_DEFAULT_TOKEN: "false"
+      MEMORY_CACHE_ENABLED: "true"
+    volumes:
+      - newapi_data:/data
+      - newapi_logs:/app/logs
+    ports:
+      - "127.0.0.1:3000:3000"
+
+volumes:
+  postgres_data:
+  redis_data:
+  workflow_data:
+  newapi_pgdata:
+  newapi_redisdata:
+  newapi_data:
+  newapi_logs:

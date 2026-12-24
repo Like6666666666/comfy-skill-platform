@@ -1,0 +1,5 @@
+node_modules/
+release/
+resources/python/
+resources/extract/
+resources/*.tar.gz

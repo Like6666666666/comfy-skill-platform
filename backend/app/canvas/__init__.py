@@ -1,0 +1,1 @@
+"""Canvas one-sentence ComfyUI generation module."""
